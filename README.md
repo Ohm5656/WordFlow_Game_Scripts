@@ -141,3 +141,17 @@ Assets/Scripts/
 | `CutscenePlayer.cs` | เล่น `CutsceneData` แบบ visual-novel (เสียง+ภาพ ไม่มีข้อความ, auto-advance) |
 | `StoneTile.cs` | tile ในถาด — ส่ง event ตอน tap/hover |
 | `TileSlot.cs` | ช่องวาง tile — ส่ง event ตอน tap เพื่อคืน tile |
+
+---
+
+## Assets/Editor/ — เครื่องมือ Editor (one-shot builders / utilities)
+สคริปต์เหล่านี้อยู่นอก `Assets/Scripts/` (โฟลเดอร์ `Assets/Editor/`) ไม่ได้รันตอนเล่นเกม แต่เป็นเครื่องมือใน Unity Editor เรียกผ่านเมนูบาร์ ใช้สร้าง/นำเข้า asset และประกอบฉากแบบกดครั้งเดียว
+
+| ไฟล์ | เมนู | หน้าที่ |
+|------|------|--------|
+| `MapLayoutBuilder.cs` | `Tools/Reference Map/Build From Layout` | อ่าน `map_layout.json` แล้วประกอบฉากป่า: paint tilemap (L0_Ground/L1_Water/L2_Path), วาง object (L3–L6), สร้าง quest waypoint — มี guard เมื่อไม่พบ tilemap หรือ asset id ไม่รู้จัก |
+| `MiniJson.cs` | — | JSON parser/encoder (MIT, Calvin Rien) แปลงเป็น `List<object>`/`Dictionary<string,object>` ไม่ throw error — ใช้โดย `MapLayoutBuilder` |
+| `ForestAnimationSetup.cs` | `Tools/Forest/*` | ชุดเครื่องมือฉากป่า: Animate Pigs, Add Sway To Plants, Diagnose Water, Import And Prefab Trees, Dump Tree Rects, Rename Tree Prefabs, Animate Pigs Foxes Fire — สร้าง animation clip/controller และนำเข้า prefab ต้นไม้ |
+| `GifPlaceablePrefabGenerator.cs` | `Tools/NSC/GIF Placeables/*` | แปลง sprite จาก `Super_Retro_Collection` เป็น prefab วางได้ (Generate Object Prefabs / Generate Every Sprite Prefab) + เขียน report; ข้าม tile palette/sample |
+| `IslandObjectPrefabBuilder.cs` | `Tools/Quest/*` | Build Island Object Prefabs (PNG → SpriteRenderer prefab) และ Build Quest Marker (Animated) — เครื่องหมาย "!" แบบ Shadow + Mark ที่เด้งขึ้น-ลง |
+| `ReferenceMatchLayoutBuilder.cs` | `NSC Tools/Build Reference Match Layout` | วาง layout ต้นไม้/สะพาน อ้างอิงฉากต้นแบบ `real_region1` ลงใต้ root `REFERENCE_MATCH_LAYOUT` |

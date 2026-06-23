@@ -23,6 +23,14 @@ public sealed class MagicStonePuzzleController : MonoBehaviour
     [SerializeField] private float snapDistance = 300f;
     [SerializeField] private float snappedScaleMultiplier = 0.82f;
 
+    [Header("Word Recipe")]
+    [Tooltip("The assembled word (slot1 + slot2) that triggers the craft result.")]
+    [SerializeField] private string targetWord = "ปา";
+    [Tooltip("GameObject names of the puzzle stones, paired index-for-index with stoneLetters.")]
+    [SerializeField] private string[] stoneObjectNames = { "stone1", "stone2", "stone3" };
+    [Tooltip("Glyph each stone represents, paired index-for-index with stoneObjectNames.")]
+    [SerializeField] private string[] stoneLetters = { "ก", "ป", "า" };
+
     [Header("Reveal")]
     [SerializeField] private float revealDelayBetweenStones = 0.22f;
     [SerializeField] private float revealDuration = 0.42f;
@@ -129,7 +137,7 @@ public sealed class MagicStonePuzzleController : MonoBehaviour
     private float recordingStartedAt;
 
     public RectTransform DragParent => rectTransform;
-    public bool CanDragStones => revealFinished && !ritualPlaying && !ritualCompleted && !crowFeedbackPlaying;
+    public bool CanInteract => revealFinished && !ritualPlaying && !ritualCompleted && !crowFeedbackPlaying;
     public float ReturnDuration => returnDuration;
 
     public static bool IsRetryAfterCrowRequested => PlayerPrefs.GetInt(RetryAfterCrowPlayerPrefsKey, 0) == 1;
@@ -245,45 +253,56 @@ public sealed class MagicStonePuzzleController : MonoBehaviour
         revealFinished = true;
     }
 
-    public void HandleDragStarted(MagicStonePuzzleStone stone)
+    public void HandleStoneClicked(MagicStonePuzzleStone stone)
     {
-        if (stone == null || !CanDragStones)
+        if (stone == null || !CanInteract)
         {
             return;
         }
 
         int currentSlot = stone.CurrentSlot;
-        if (IsValidSlot(currentSlot) && slotOccupants[currentSlot] == stone)
+
+        // Tapping a stone that is already in a slot sends it back home and frees the slot.
+        if (IsValidSlot(currentSlot))
         {
-            slotOccupants[currentSlot] = null;
+            if (slotOccupants[currentSlot] == stone)
+            {
+                slotOccupants[currentSlot] = null;
+            }
+
+            stone.SetCurrentSlot(-1);
+            stone.ReturnHome();
+            return;
         }
 
-        stone.SetCurrentSlot(-1);
+        // Otherwise drop it into the first free slot (slot 1, then slot 2).
+        int targetSlot = GetFirstEmptySlot();
+        if (!IsValidSlot(targetSlot))
+        {
+            return;
+        }
+
+        SnapStoneToSlot(stone, targetSlot);
     }
 
-    public void HandleStoneReleased(MagicStonePuzzleStone stone)
+    private int GetFirstEmptySlot()
     {
-        if (stone == null)
+        for (int i = 0; i < slotOccupants.Length; i++)
         {
-            return;
+            if (slotOccupants[i] == null)
+            {
+                return i;
+            }
         }
 
-        int nearestSlot = GetNearestSlot(stone.RectTransform.anchoredPosition, out float distance);
-
-        if (IsValidSlot(nearestSlot) && distance <= snapDistance)
-        {
-            SnapStoneToSlot(stone, nearestSlot);
-            return;
-        }
-
-        stone.ReturnHome();
+        return -1;
     }
 
     private void SnapStoneToSlot(MagicStonePuzzleStone stone, int slotIndex)
     {
         if (!IsValidSlot(slotIndex))
         {
-            stone.ReturnToDragStart();
+            stone.ReturnHome();
             return;
         }
 
@@ -440,6 +459,7 @@ public sealed class MagicStonePuzzleController : MonoBehaviour
         }
 
         stone.Initialize(this);
+        stone.SetLetter(GetLetterForStone(stoneRect));
         stones.Add(stone);
 
         Image image = stoneRect.GetComponent<Image>();
@@ -449,9 +469,40 @@ public sealed class MagicStonePuzzleController : MonoBehaviour
         }
     }
 
+    private string GetLetterForStone(RectTransform stoneRect)
+    {
+        if (stoneRect == null)
+        {
+            return "";
+        }
+
+        string objectName = stoneRect.gameObject.name;
+
+        if (stoneObjectNames != null && stoneLetters != null)
+        {
+            int count = Mathf.Min(stoneObjectNames.Length, stoneLetters.Length);
+            for (int i = 0; i < count; i++)
+            {
+                if (string.Equals(stoneObjectNames[i], objectName, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return stoneLetters[i];
+                }
+            }
+        }
+
+        // Fallback so the recipe still works even if the serialized arrays are empty.
+        switch (objectName.ToLowerInvariant())
+        {
+            case "stone1": return "ก";
+            case "stone2": return "ป";
+            case "stone3": return "า";
+            default: return "";
+        }
+    }
+
     private void TryStartCompletionRitual()
     {
-        if (!playRitualWhenBothSlotsFilled || ritualPlaying || ritualCompleted)
+        if (ritualPlaying || ritualCompleted)
         {
             return;
         }
@@ -461,18 +512,69 @@ public sealed class MagicStonePuzzleController : MonoBehaviour
             return;
         }
 
-        if (IsCrowCraftRecipe())
-        {
-            completionRoutine = StartCoroutine(CrowCraftFeedbackRoutine());
-            return;
-        }
-
-        if (!IsCorrectCraftRecipe())
+        // Wrong combination: leave the stones in place so the player can tap them back out.
+        if (!IsTargetWord())
         {
             return;
         }
 
-        completionRoutine = StartCoroutine(CompletionRitualRoutine());
+        completionRoutine = StartCoroutine(WordResultRoutine());
+    }
+
+    private string GetAssembledWord()
+    {
+        if (slotOccupants[0] == null || slotOccupants[1] == null)
+        {
+            return "";
+        }
+
+        return (slotOccupants[0].Letter ?? "") + (slotOccupants[1].Letter ?? "");
+    }
+
+    private bool IsTargetWord()
+    {
+        string target = string.IsNullOrEmpty(targetWord) ? "ปา" : targetWord;
+        return GetAssembledWord() == target;
+    }
+
+    // Result for a correctly assembled word: crossfade to the book_craft_crow page
+    // (revealing its prefab / stone / stone_example) and fade in the sound + mic icons.
+    // Stays on this page — no scene transition.
+    private IEnumerator WordResultRoutine()
+    {
+        ritualPlaying = true;
+
+        for (int i = 0; i < stones.Count; i++)
+        {
+            stones[i].SetInteractable(false);
+        }
+
+        float settleDelay = Mathf.Max(craftResultDelay, snapDuration);
+        if (settleDelay > 0f)
+        {
+            yield return new WaitForSeconds(settleDelay);
+        }
+
+        yield return ShowCrowCraftRoutine();
+
+        HideSlotFrames();
+
+        if (actionIconFadeDelay > 0f)
+        {
+            yield return new WaitForSeconds(actionIconFadeDelay);
+        }
+
+        yield return FadeInActionIcons();
+
+        ritualCompleted = true;
+        ritualPlaying = false;
+        completionRoutine = null;
+    }
+
+    private void HideSlotFrames()
+    {
+        HideUi(GetSlotRect(0));
+        HideUi(GetSlotRect(1));
     }
 
     private IEnumerator CompletionRitualRoutine()

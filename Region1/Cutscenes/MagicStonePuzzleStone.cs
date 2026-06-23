@@ -3,25 +3,24 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-public sealed class MagicStonePuzzleStone : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+public sealed class MagicStonePuzzleStone : MonoBehaviour, IPointerClickHandler
 {
     private MagicStonePuzzleController controller;
     private RectTransform rectTransform;
     private CanvasGroup canvasGroup;
     private Image image;
     private Coroutine motionRoutine;
-    private Vector2 pointerOffset;
-    private Vector2 dragStartPosition;
-    private Vector3 dragStartScale;
     private Color homeColor = Color.white;
     private bool homeCaptured;
     private bool interactable;
-    private bool dragging;
 
     public RectTransform RectTransform => rectTransform;
     public Vector2 HomePosition { get; private set; }
     public Vector3 HomeScale { get; private set; }
     public int CurrentSlot { get; private set; } = -1;
+
+    // The glyph this stone represents (e.g. "ก", "ป", "า"). Used to assemble the word.
+    public string Letter { get; private set; } = "";
 
     public void Initialize(MagicStonePuzzleController owner)
     {
@@ -34,6 +33,11 @@ public sealed class MagicStonePuzzleStone : MonoBehaviour, IBeginDragHandler, ID
         {
             canvasGroup = gameObject.AddComponent<CanvasGroup>();
         }
+    }
+
+    public void SetLetter(string letter)
+    {
+        Letter = letter ?? "";
     }
 
     public void CaptureHome()
@@ -115,56 +119,14 @@ public sealed class MagicStonePuzzleStone : MonoBehaviour, IBeginDragHandler, ID
         CurrentSlot = slotIndex;
     }
 
-    public void OnBeginDrag(PointerEventData eventData)
+    public void OnPointerClick(PointerEventData eventData)
     {
-        if (!interactable || controller == null || !controller.CanDragStones || rectTransform == null)
+        if (!interactable || controller == null || !controller.CanInteract)
         {
             return;
         }
 
-        dragging = true;
-        StopMotion();
-        controller.HandleDragStarted(this);
-
-        dragStartPosition = rectTransform.anchoredPosition;
-        dragStartScale = rectTransform.localScale;
-        transform.SetAsLastSibling();
-
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(
-            controller.DragParent,
-            eventData.position,
-            eventData.pressEventCamera,
-            out Vector2 localPoint);
-
-        pointerOffset = rectTransform.anchoredPosition - localPoint;
-        rectTransform.localScale = HomeScale;
-    }
-
-    public void OnDrag(PointerEventData eventData)
-    {
-        if (!dragging || controller == null || rectTransform == null)
-        {
-            return;
-        }
-
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(
-            controller.DragParent,
-            eventData.position,
-            eventData.pressEventCamera,
-            out Vector2 localPoint);
-
-        rectTransform.anchoredPosition = localPoint + pointerOffset;
-    }
-
-    public void OnEndDrag(PointerEventData eventData)
-    {
-        if (!dragging)
-        {
-            return;
-        }
-
-        dragging = false;
-        controller.HandleStoneReleased(this);
+        controller.HandleStoneClicked(this);
     }
 
     public void MoveTo(Vector2 targetPosition, Vector3 targetScale, float duration, bool bounce)
@@ -176,11 +138,6 @@ public sealed class MagicStonePuzzleStone : MonoBehaviour, IBeginDragHandler, ID
     public void ReturnHome()
     {
         MoveTo(HomePosition, HomeScale, controller != null ? controller.ReturnDuration : 0.2f, false);
-    }
-
-    public void ReturnToDragStart()
-    {
-        MoveTo(dragStartPosition, dragStartScale, controller != null ? controller.ReturnDuration : 0.2f, false);
     }
 
     private IEnumerator MoveRoutine(Vector2 targetPosition, Vector3 targetScale, float duration, bool bounce)
